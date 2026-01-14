@@ -25,10 +25,24 @@ app.post('/rd-to-ga4', async (req, res) => {
     return res.status(400).send({ error: 'Lead não encontrado no payload.' });
   }
 
-  const nomeEvento = mapearEvento(lead.lead_stage);
+  // Dados básicos
   const nome = lead.name || '';
   const email = lead.email || '';
+  const estagio = lead.lead_stage || '';
+  const empresa = lead.company || '';
+  const cidade = lead.city || '';
+  const estado = lead.state || '';
   const valor = Number(lead.custom_fields?.valor_da_venda || 0);
+
+  // Dados de origem
+  const origem = lead.conversion_origin || {};
+  const source = origem.source || '';
+  const medium = origem.medium || '';
+  const campaign = origem.campaign || '';
+  const channel = origem.channel || '';
+
+  // Nome do evento GA4 com base no estágio
+  const nomeEvento = mapearEvento(estagio);
 
   const gaPayload = {
     client_id: CLIENT_ID_DEFAULT,
@@ -38,11 +52,15 @@ app.post('/rd-to-ga4', async (req, res) => {
         params: {
           value: valor,
           currency: 'BRL',
-          email: email,
-          nome: nome,
-          empresa: lead.company || '',
-          cidade: lead.city || '',
-          estado: lead.state || ''
+          email,
+          nome,
+          empresa,
+          cidade,
+          estado,
+          source,
+          medium,
+          utm_campaign: campaign,
+          channel
         }
       }
     ]
@@ -54,7 +72,7 @@ app.post('/rd-to-ga4', async (req, res) => {
       gaPayload
     );
 
-    console.log(`✅ Evento "${nomeEvento}" enviado p/ GA4 | Valor: R$${valor}`);
+    console.log(`✅ Evento "${nomeEvento}" enviado p/ GA4 com origem: ${source}/${medium} | Valor: R$${valor}`);
     res.sendStatus(200);
   } catch (err) {
     console.error('❌ Erro ao enviar para GA4:', err.response?.data || err.message);

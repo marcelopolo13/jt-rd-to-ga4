@@ -17,30 +17,32 @@ app.get('/', (req, res) => {
 });
 
 app.post('/rd-to-ga4', async (req, res) => {
-  const lead = req.body;
-  console.log('📬 Lead recebido:', lead);
+  const payloadRD = req.body;
+  console.log('📬 Lead recebido:', JSON.stringify(payloadRD, null, 2));
 
-  const estagio = (lead.estagio || '').toLowerCase();
-  let nomeEvento = 'evento_custom';
+  const lead = payloadRD.leads?.[0];
+  if (!lead) {
+    return res.status(400).send({ error: 'Lead não encontrado no payload.' });
+  }
 
-  if (estagio.includes('lead qualificado')) nomeEvento = 'lead_qualificado';
-  else if (estagio.includes('mql')) nomeEvento = 'mql';
-  else if (estagio.includes('sql')) nomeEvento = 'sql';
-  else if (estagio.includes('venda')) nomeEvento = 'venda';
-  else if (estagio.includes('lead')) nomeEvento = 'lead';
+  const nomeEvento = mapearEvento(lead.lead_stage);
+  const nome = lead.name || '';
+  const email = lead.email || '';
+  const valor = Number(lead.custom_fields?.valor_da_venda || 0);
 
-  const payload = {
-    client_id: lead.client_id || CLIENT_ID_DEFAULT,
+  const gaPayload = {
+    client_id: CLIENT_ID_DEFAULT,
     events: [
       {
         name: nomeEvento,
         params: {
-          value: Number(lead.valor) || 0,
-          currency: "BRL",
-          email: lead.email || '',
-          nome: lead.nome || '',
-          utm_campaign: lead.utm_campaign || '',
-          source: lead.source || ''
+          value: valor,
+          currency: 'BRL',
+          email: email,
+          nome: nome,
+          empresa: lead.company || '',
+          cidade: lead.city || '',
+          estado: lead.state || ''
         }
       }
     ]
@@ -49,16 +51,26 @@ app.post('/rd-to-ga4', async (req, res) => {
   try {
     await axios.post(
       `https://www.google-analytics.com/mp/collect?measurement_id=${GA4_MEASUREMENT_ID}&api_secret=${GA4_API_SECRET}`,
-      payload
+      gaPayload
     );
 
-    console.log(`✅ Evento "${nomeEvento}" enviado p/ GA4 | ${JSON.stringify(payload)}`);
-    res.status(200).send({ success: true });
+    console.log(`✅ Evento "${nomeEvento}" enviado p/ GA4 | Valor: R$${valor}`);
+    res.sendStatus(200);
   } catch (err) {
-    console.error('❌ Erro enviando p/ GA4:', err.response?.data || err.message);
-    res.status(500).send({ error: 'Falha ao enviar para GA4' });
+    console.error('❌ Erro ao enviar para GA4:', err.response?.data || err.message);
+    res.sendStatus(500);
   }
 });
+
+function mapearEvento(estagio = '') {
+  const estagioLower = estagio.toLowerCase();
+  if (estagioLower.includes('lead qualificado')) return 'lead_qualificado';
+  if (estagioLower.includes('mql')) return 'mql';
+  if (estagioLower.includes('sql')) return 'sql';
+  if (estagioLower.includes('venda')) return 'venda';
+  if (estagioLower.includes('lead')) return 'lead';
+  return 'evento_custom';
+}
 
 app.listen(PORT, () => {
   console.log(`📡 Webhook rodando na porta ${PORT}`);
